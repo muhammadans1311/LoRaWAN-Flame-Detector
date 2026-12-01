@@ -1,18 +1,35 @@
 # LoRaWAN Flame Detector
 
-A small node that detects an open flame, sounds a buzzer on the spot and reports the alarm over **LoRaWAN** to The Things Network (TTN) and a live Datacake dashboard. No Wi-Fi, no SIM card and no gateway of its own: just a 4-byte radio message to the public TTN gateways.
+![ESP32-S3](https://img.shields.io/badge/MCU-ESP32--S3-E7352C?style=flat-square)
+![C++](https://img.shields.io/badge/Firmware-C%2B%2B%20%2F%20Arduino-00599C?style=flat-square)
+![LoRaWAN](https://img.shields.io/badge/LoRaWAN-EU868-0F7B6C?style=flat-square)
+![TTN](https://img.shields.io/badge/Network-The%20Things%20Network-0D83D0?style=flat-square)
+![Datacake](https://img.shields.io/badge/Dashboard-Datacake-1F2937?style=flat-square)
+![KiCad](https://img.shields.io/badge/Schematic-KiCad%2010-314CB0?style=flat-square)
 
-Built for the **Sensors and Actuator Networks** course at Rhine-Waal University of Applied Sciences (HSRW), Kleve, winter semester 2026/27, by **Muhammad Ans** and **Ahmed Yehia**.
+A flame detection node that sounds a local alarm the moment it sees a flame and reports it over **LoRaWAN** to The Things Network (TTN) and a live Datacake dashboard. No Wi-Fi, no SIM card and no gateway of its own: a 4-byte radio message to the public TTN gateways is all it needs.
+
+Designed, built and tested by **Muhammad Ans** for the Sensors and Actuator Networks course at Rhine-Waal University of Applied Sciences (HSRW), Kleve, winter semester 2026/27.
 
 **Live dashboard:** [Datacake – SAN Flame Detection System](https://app.datacake.de/dashboard/d/21a7bd7c-7594-4ac8-9182-86c93d98a672)  
-**Presentation:** [docs/LoRaWAN_Flame_Detector_presentation.pdf](docs/LoRaWAN_Flame_Detector_presentation.pdf)  
-**Technical documentation:** [docs/LoRaWAN_Flame_Detector_technical_documentation.pdf](docs/LoRaWAN_Flame_Detector_technical_documentation.pdf)
+**Technical documentation:** [PDF, 13 pages](docs/LoRaWAN_Flame_Detector_technical_documentation.pdf)  
+**Presentation:** [PDF, 6 slides](docs/LoRaWAN_Flame_Detector_presentation.pdf)
 
 <p align="center">
-  <img src="docs/images/breadboard.jpg" width="32%" alt="The prototype on the breadboard">
-  <img src="docs/images/ky026-flame-sensor.jpg" width="32%" alt="KY-026 flame sensor module">
-  <img src="docs/images/wio-sx1262.jpg" width="32%" alt="Wio-SX1262 LoRa radio">
+  <img src="docs/images/tile-breadboard.jpg" width="32%" alt="The prototype on the breadboard">
+  <img src="docs/images/tile-ky026.jpg" width="32%" alt="KY-026 flame sensor module">
+  <img src="docs/images/tile-wio.jpg" width="32%" alt="Wio-SX1262 LoRa radio">
 </p>
+
+## Highlights
+
+- **End to end on real hardware:** flame → local buzzer within a second → LoRaWAN uplink → TTN → live dashboard. Verified on 30 November 2026: the alarm (18 counts) and the clear (419 counts) both reached TTN and Datacake.
+- **Firmware in C++** on the ESP32-S3: windowed flame detection with a noise filter, a 5 s alarm hold, an alert queue that respects the EU868 1 % duty cycle, and a LoRaWAN session kept in flash so the node reconnects instantly after a power cycle.
+- **Hardware:** BC547C low-side buzzer driver with boot-safe pull-down, KiCad schematic, measured supply rails and load current (25 mA).
+- **Measured sensor response:** idle 413–427 counts vs. flame 103–135 counts, with the alarm threshold set at 250 in between.
+- **Documented for reproduction:** wiring, payload format, TTN and Datacake setup, decoders and a 13-page technical report.
+
+**Tech stack:** C++ (Arduino core for ESP32) · RadioLib · LoRaWAN 1.1 OTAA · The Things Stack (TTN eu1) · JavaScript payload decoders · Datacake webhooks · KiCad 10
 
 ## How it works
 
@@ -84,10 +101,10 @@ Bench test of the sensor, buzzer and radio together: the reading drops from abou
 | Breadboard, jumper wires, USB-C cable | Wiring and power (5 V from USB) |
 
 <p align="center">
-  <img src="docs/images/xiao-esp32s3.jpg" width="24%" alt="Seeed XIAO ESP32-S3">
-  <img src="docs/images/ky012-buzzer.jpg" width="24%" alt="KY-012 active buzzer">
-  <img src="docs/images/antenna-868.jpg" width="24%" alt="868 MHz antenna">
-  <img src="docs/images/breadboard-2.jpg" width="24%" alt="Breadboard, second view">
+  <img src="docs/images/tile-xiao.jpg" width="24%" alt="Seeed XIAO ESP32-S3">
+  <img src="docs/images/tile-ky012.jpg" width="24%" alt="KY-012 active buzzer">
+  <img src="docs/images/tile-antenna.jpg" width="24%" alt="860-930 MHz antenna">
+  <img src="docs/images/tile-breadboard.jpg" width="24%" alt="Breadboard prototype">
 </p>
 
 ### Wiring
@@ -152,6 +169,22 @@ Tuning values are at the top of the sketch:
 4. Build the dashboard: a Boolean widget for the flame status ("Alert active" / "Clear"), a value widget for the raw reading and a Boolean widget for the buzzer.
 
 ![Datacake dashboard during a flame test](docs/images/dashboard.png)
+
+## Design decisions
+
+| Decision | Reason |
+|---|---|
+| LoRaWAN instead of Wi-Fi | Works without local network infrastructure, covers kilometres through public gateways, and needs only milliseconds of airtime per message. |
+| Alarm decided on the node, not in the cloud | The buzzer must not depend on a network round trip of several seconds. The radio only reports what the node already decided. |
+| Analogue output (AO) instead of the module's comparator (DO) | AO gives a measurable value, so the threshold can be calibrated in software and the reading can be shown on the dashboard. |
+| Lowest reading per 250 ms window, 2 samples required | A flame flickers, so single samples miss it; requiring 2 samples rejects isolated noise spikes. |
+| 5 s alarm hold | Gives a steady alarm instead of a chirping one and releases on its own when the flame is gone. |
+| Low-side BC547C switch with 10 kΩ pull-down | The 5 V buzzer draws 25 mA, which the GPIO only controls; the pull-down keeps it silent while the ESP32 boots. |
+| SF7 with ADR off | About 50 ms airtime per message, so state changes reach the dashboard within seconds while staying inside the 1 % duty cycle. |
+| Alert queue | An alarm that happens while the radio waits for airtime is sent on the next possible uplink instead of being dropped. |
+| OTAA, session stored in flash | Session keys are negotiated per join; after a reset the node reuses its session and is online immediately. |
+| Keys in `secrets.h`, excluded from git | No credentials in the public repository. |
+| RadioLib pinned to 7.5.0 | Version 8.x changed the `begin()` API; pinning keeps the build reproducible. |
 
 ## Results
 
