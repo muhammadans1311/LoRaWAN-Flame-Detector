@@ -4,7 +4,7 @@ A small node that detects an open flame, sounds a buzzer on the spot and reports
 
 Built for the **Sensors and Actuator Networks** course at Rhine-Waal University of Applied Sciences (HSRW), Kleve, winter semester 2026/27, by **Muhammad Ans** and **Ahmed Yehia**.
 
-**Live dashboard:** [Datacake – SAN Flame Detection System](https://app.datacake.de/muhammad-ans-1/dashboards/d/ae243953-10fb-4897-987a-cdc71163196d)  
+**Live dashboard:** [Datacake – SAN Flame Detection System](https://app.datacake.de/dashboard/d/21a7bd7c-7594-4ac8-9182-86c93d98a672)  
 **Presentation:** [docs/LoRaWAN_Flame_Detector_presentation.pdf](docs/LoRaWAN_Flame_Detector_presentation.pdf)  
 **Technical documentation:** [docs/LoRaWAN_Flame_Detector_technical_documentation.pdf](docs/LoRaWAN_Flame_Detector_technical_documentation.pdf)
 
