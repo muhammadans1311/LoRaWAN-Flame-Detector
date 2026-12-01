@@ -11,7 +11,7 @@
 		(comment 1 "Sensors and Actuator Networks")
 		(comment 2 "Winter Semester 2026/27")
 		(comment 3 "Electrical Interconnection Schematic")
-		(comment 4 "Designed by: Muhammad Ans & Ahmed Yehia")
+		(comment 4 "Designed by: Muhammad Ans")
 	)
 	(lib_symbols
 		(symbol "Connector_Generic:Conn_01x03"
