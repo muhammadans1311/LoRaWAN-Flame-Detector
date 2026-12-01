@@ -1,3 +1,3 @@
-*.ino linguist-language=C++
-*.ino linguist-detectable=true
+# Classify the Arduino firmware as C++ in GitHub Linguist.
+firmware/**/*.ino linguist-language=C++ linguist-detectable=true -linguist-generated -linguist-vendored -linguist-documentation
 docs/** linguist-documentation
