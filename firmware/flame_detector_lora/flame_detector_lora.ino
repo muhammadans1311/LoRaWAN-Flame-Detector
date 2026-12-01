@@ -6,7 +6,7 @@
 // LoRaWAN Flame Detector
 // Seeed XIAO ESP32-S3 + Wio-SX1262 | KY-026 flame sensor | KY-012 buzzer
 // Sensors and Actuator Networks, Rhine-Waal University (HSRW), WS 2026/27
-// Muhammad Ans & Ahmed Yehia
+// Muhammad Ans
 //
 // What it does
 //  * Samples the KY-026 analogue output every 20 ms and detects a flame from
