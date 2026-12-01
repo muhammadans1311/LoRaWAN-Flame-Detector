@@ -4,6 +4,7 @@ A small node that detects an open flame, sounds a buzzer on the spot and reports
 
 Built for the **Sensors and Actuator Networks** course at Rhine-Waal University of Applied Sciences (HSRW), Kleve, winter semester 2026/27, by **Muhammad Ans** and **Ahmed Yehia**.
 
+**Live dashboard:** [Datacake – SAN Flame Detection System](https://app.datacake.de/muhammad-ans-1/dashboards/d/ae243953-10fb-4897-987a-cdc71163196d)  
 **Presentation:** [docs/LoRaWAN_Flame_Detector_presentation.pdf](docs/LoRaWAN_Flame_Detector_presentation.pdf)  
 **Technical documentation:** [docs/LoRaWAN_Flame_Detector_technical_documentation.pdf](docs/LoRaWAN_Flame_Detector_technical_documentation.pdf)
 
@@ -66,6 +67,10 @@ Example: `00 12 01 01` = 18 counts, alarm active, buzzer on.
 At 115200 baud the node prints one line per second: the average and the minimum reading of that second, the alarm and buzzer state, and how long until the next uplink is allowed.
 
 ![Serial Monitor while a flame is held in front of the sensor](docs/images/serial-alarm.png)
+
+Bench test of the sensor, buzzer and radio together: the reading drops from about 400 to 89–217 counts while the flame is present, the buzzer switches on, and it switches off again as soon as the reading returns to about 400.
+
+![Bench test: flame detected, buzzer on, radio ready](docs/images/serial-buzzer-test.png)
 
 ## Hardware
 
@@ -179,13 +184,3 @@ docs/                           Presentation, technical documentation (PDF) and 
 - A 3D-printed enclosure with a window for the sensor.
 - Battery power with deep sleep between readings.
 - A remote "mute" command through a LoRaWAN downlink.
-
-## Acknowledgements
-
-- [RadioLib](https://github.com/jgromes/RadioLib) by Jan Gromeš for the SX1262 and LoRaWAN stack.
-- [PhotoPeriod-LoRaWAN](https://github.com/PKDV68/PhotoPeriod-LoRaWAN) by Pablo (MIT), whose project on the same hardware and course was a helpful reference for the radio setup and the repository layout.
-- Prof. Christoph Budelmann and the SAN lab team at HSRW.
-
-## License
-
-MIT
