@@ -1,0 +1,33 @@
+# ttn keys - never commit
+secrets.h
+*_secrets.h
+.env
+.env.*
+*.pem
+*.key
+*.token
+credentials.json
+
+# build output
+build/
+.pio/
+*.elf
+*.bin
+*.hex
+*.map
+*.o
+*.a
+
+# kicad local files and backups
+hardware/kicad/*-backups/
+hardware/kicad/*.kicad_prl
+hardware/kicad/fp-info-cache
+
+# editors and os
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.log
+*.tmp
+*.bak
