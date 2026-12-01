@@ -1,0 +1,191 @@
+# LoRaWAN Flame Detector
+
+A small node that detects an open flame, sounds a buzzer on the spot and reports the alarm over **LoRaWAN** to The Things Network (TTN) and a live Datacake dashboard. No Wi-Fi, no SIM card and no gateway of its own: just a 4-byte radio message to the public TTN gateways.
+
+Built for the **Sensors and Actuator Networks** course at Rhine-Waal University of Applied Sciences (HSRW), Kleve, winter semester 2026/27, by **Muhammad Ans** and **Ahmed Yehia**.
+
+**Presentation:** [docs/LoRaWAN_Flame_Detector_presentation.pdf](docs/LoRaWAN_Flame_Detector_presentation.pdf)  
+**Technical documentation:** [docs/LoRaWAN_Flame_Detector_technical_documentation.pdf](docs/LoRaWAN_Flame_Detector_technical_documentation.pdf)
+
+<p align="center">
+  <img src="docs/images/breadboard.jpg" width="32%" alt="The prototype on the breadboard">
+  <img src="docs/images/ky026-flame-sensor.jpg" width="32%" alt="KY-026 flame sensor module">
+  <img src="docs/images/wio-sx1262.jpg" width="32%" alt="Wio-SX1262 LoRa radio">
+</p>
+
+## How it works
+
+![Data path: KY-026 flame sensor, XIAO ESP32-S3, KY-012 buzzer, Wio-SX1262 radio, TTN, Datacake](docs/images/data-path.png)
+
+1. A **KY-026** flame sensor sees the infrared light of a flame. Its analogue output drops when a flame is present.
+2. A **Seeed XIAO ESP32-S3** samples that output every 20 ms and decides "flame" or "no flame".
+3. The XIAO switches a **KY-012** buzzer through a BC547C transistor. The alarm sounds immediately and works even without a network.
+4. A **Wio-SX1262** radio sends a 4-byte uplink on EU868 (OTAA join) the moment the alarm starts and again when it clears.
+5. A public gateway passes it to **TTN**, which decodes the bytes.
+6. A webhook forwards each message to **Datacake**, which shows the alarm state, the sensor reading and the buzzer state.
+
+Only one hop is wireless: the LoRa message from the node to the gateway.
+
+### Flame detection logic
+
+The KY-026 analogue output is inverted: more flame means a **lower** ADC count. At idle the sensor reads about **415–420** counts. A flame in front of it pulls the reading down to about **100–135**.
+
+![Calibration: idle about 419 counts, flame about 122 counts, threshold 250](docs/images/calibration.png)
+
+- A flame flickers, so the firmware looks at the **lowest reading in each 250 ms window**, not a single sample.
+- A window counts as "flame" when at least **2 samples are at or below 250 counts**. One noisy sample cannot trigger the alarm.
+- The alarm **holds for 5 s** after the last flame window. The buzzer gives a steady tone instead of chirping with the flicker, and it switches off on its own once the flame is gone.
+- The buzzer output is driven LOW in the first line of `setup()`, and a 10 kΩ pull-down on the transistor base keeps it silent during boot.
+
+### Uplink behaviour
+
+| Event | What is sent |
+|---|---|
+| Alarm starts | Immediately, with the strongest (lowest) reading seen |
+| Alarm clears | As soon as the duty cycle allows, about 5 s later at SF7 |
+| No change | Heartbeat once per hour |
+
+Short alarms are not dropped: if the radio has to wait for airtime, the alarm is queued and sent on the next possible uplink, followed by the clear.
+
+The node sends at **DR5 (SF7, 125 kHz)** with ADR off. That is about 50 ms of airtime per message, which stays inside the EU868 1 % duty cycle and TTN's fair-use policy.
+
+The LoRaWAN session is **stored in flash**. After a power cycle the node is back online immediately without a new join.
+
+### Payload (4 bytes, FPort 10)
+
+| Byte | Content |
+|---|---|
+| 0–1 | `sensor_raw`: KY-026 ADC count, 16-bit big-endian, 0–4095 |
+| 2 | `alert`: 1 = flame alarm active, 0 = clear |
+| 3 | `buzzer_on`: 1 = buzzer sounding, 0 = silent |
+
+Example: `00 12 01 01` = 18 counts, alarm active, buzzer on.
+
+### Serial output
+
+At 115200 baud the node prints one line per second: the average and the minimum reading of that second, the alarm and buzzer state, and how long until the next uplink is allowed.
+
+![Serial Monitor while a flame is held in front of the sensor](docs/images/serial-alarm.png)
+
+## Hardware
+
+| Part | Role |
+|---|---|
+| Seeed XIAO ESP32-S3 + Wio-SX1262 kit | Microcontroller and LoRa radio, stacked on the board-to-board connector (no soldering) |
+| KY-026 flame sensor (Joy-IT SensorKit X40) | Infrared flame detection, analogue output |
+| KY-012 active buzzer | Local audible alarm, about 2.5 kHz |
+| BC547C NPN transistor, 1 kΩ and 10 kΩ resistors | Low-side buzzer driver and base pull-down |
+| 860–930 MHz antenna (Seeed A-03) | LoRa |
+| Breadboard, jumper wires, USB-C cable | Wiring and power (5 V from USB) |
+
+<p align="center">
+  <img src="docs/images/xiao-esp32s3.jpg" width="24%" alt="Seeed XIAO ESP32-S3">
+  <img src="docs/images/ky012-buzzer.jpg" width="24%" alt="KY-012 active buzzer">
+  <img src="docs/images/antenna-868.jpg" width="24%" alt="868 MHz antenna">
+  <img src="docs/images/breadboard-2.jpg" width="24%" alt="Breadboard, second view">
+</p>
+
+### Wiring
+
+![As-built wiring](docs/images/wiring.png)
+
+| Function | XIAO pin | GPIO |
+|---|---|---|
+| KY-026 analogue output (AO) | D5 | 6 |
+| Buzzer driver (via 1 kΩ to BC547C base) | D7 | 44 |
+| KY-026 supply | 3V3 / GND | – |
+| KY-012 `S` pin (buzzer +) | 5V (USB) | – |
+
+The radio needs no wires: on the B2B connector it uses NSS 41, DIO1 39, RST 42, BUSY 40 and RF switch 38, with a 1.8 V TCXO. D8–D10 are used by the radio's SPI bus. Connect the **860–930 MHz** antenna to the Wio-SX1262, not the XIAO's 2.4 GHz connector.
+
+**KY-012 pinout note.** The Joy-IT manual lists the KY-012 pins as signal, +V and GND. On our module the buzzer element sits directly between the pins marked `S` and `−`, and the middle pin is not needed. We therefore feed 5 V into `S` and switch `−` to ground through the BC547C. This arrangement was verified on the bench: 25 mA and a clear tone when switched on, 0 mA when off. Check your own module with a multimeter before wiring it, because KY-012 boards differ between suppliers.
+
+The KiCad schematic is in [`hardware/kicad/`](hardware/kicad/).
+
+### Buzzer driver measurements
+
+| Measurement | Value |
+|---|---|
+| Buzzer current, sounding | 25 mA |
+| Buzzer current, silent | 0 mA |
+| Collector to GND, ON | 0.057 V |
+| Collector to GND, OFF | 4.15 V |
+| USB rail / 3.3 V rail | 5.00 V / 3.27 V |
+
+## Software setup
+
+1. Arduino IDE 2.x with the **esp32 by Espressif Systems** board package (tested with 4.0.0).
+2. Library: **RadioLib 7.5.0**. Use exactly this version: 8.x changed `radio.begin()` and the sketch will not compile.
+3. Board: `XIAO_ESP32S3`, USB CDC On Boot: Enabled. Re-check the board after opening the sketch, because Arduino IDE sometimes falls back to "ESP32 Family Device".
+4. Copy `firmware/flame_detector_lora/secrets.example.h` to `secrets.h` and fill in your DevEUI, AppKey and NwkKey. `secrets.h` is ignored by git.
+5. Upload (close the Serial Monitor first), then open the Serial Monitor at 115200 baud.
+
+Tuning values are at the top of the sketch:
+
+| Constant | Default | Meaning |
+|---|---|---|
+| `kFlameTriggerCount` | 250 | A sample at or below this counts as flame |
+| `kMinFlameSamples` | 2 | Flame samples needed in one 250 ms window |
+| `kAlertHoldMs` | 5000 | Alarm hold time after the last flame window |
+| `kEnableBuzzer` | true | Set to false for silent bench tests |
+| `kDataRate` | 5 | EU868 data rate (5 = SF7) |
+| `kForgetSavedSession` | false | Set true once to force a fresh join |
+
+## The Things Network
+
+1. Create an application on the **eu1** cluster and register an end device manually: **LoRaWAN 1.1.0**, **RP002 Regional Parameters 1.0.4**, Europe 863–870 MHz (SF9 for RX2), JoinEUI all zeros, DevEUI, AppKey and NwkKey generated by TTN.
+2. Paste [`decoders/ttn_uplink_formatter.js`](decoders/ttn_uplink_formatter.js) under Payload formatters → Uplink → Custom JavaScript.
+3. Power the node. It joins TTN on its own (OTAA) and saves its DevNonce counter and session in flash. Keep the antenna upright, connected to the Wio-SX1262 and near a window.
+
+![TTN live data: alarm uplink with 18 counts, then the clear with 419 counts](docs/images/ttn-live-data.png)
+
+## Datacake dashboard
+
+1. Add a LoRaWAN device with network server **The Things Stack V3** and your DevEUI.
+2. Create the fields `SENSOR_RAW` (Numeric), `ALERT` (Boolean) and `BUZZER_ON` (Boolean), and paste [`decoders/datacake_decoder.js`](decoders/datacake_decoder.js) as the payload decoder.
+3. Create an API user that can record measurements, then add a **Datacake** webhook in TTN with that token.
+4. Build the dashboard: a Boolean widget for the flame status ("Alert active" / "Clear"), a value widget for the raw reading and a Boolean widget for the buzzer.
+
+![Datacake dashboard during a flame test](docs/images/dashboard.png)
+
+## Results
+
+The full chain from flame to dashboard worked on **30 November 2026**:
+
+- **17:33:15**, flame in front of the sensor: TTN received `alert: true, sensor_raw: 18` and the Datacake dashboard switched to **Alert active**.
+- **17:33:38**, flame removed: TTN received `alert: false, sensor_raw: 419` and the dashboard returned to **Clear**.
+- Radio link to the public gateway: **RSSI −101 dBm, SNR +8 dB**, measured during the 30 November tests, which used SF9. SF7 needs an SNR of only about −7.5 dB, so the final firmware's SF7 setting has more than 15 dB of margin.
+- Sensor calibration (29 Nov): idle **413–427** counts (mean 418.6), flame **103–135** counts (mean 122.3). That is a clear gap around the 250-count threshold.
+- Local alarm: with a flame held in front of the sensor, the average reading dropped to about 150 counts and the buzzer sounded continuously. It stopped 5 s after the flame was removed.
+
+During the first network test the buzzer was muted in firmware for bench work, which is why that run shows `buzzer_on: false`. The buzzer path was verified separately (25 mA when sounding) and is enabled in the final firmware.
+
+## Safety
+
+This is an educational prototype, not a certified fire alarm. Test only with a small, supervised flame (for example a lighter), keep it away from the breadboard, wires and USB cable, and never use the node as a replacement for a real smoke or fire detector.
+
+## Repository structure
+
+```
+firmware/flame_detector_lora/   Arduino sketch + secrets.example.h
+decoders/                       TTN uplink formatter and Datacake decoder
+hardware/kicad/                 KiCad 10 schematic
+docs/                           Presentation, technical documentation (PDF) and images
+```
+
+## Next steps
+
+- Longer detection range: compare the reading with a slowly adapting baseline, so a flame 20–30 cm away is also detected.
+- A 3D-printed enclosure with a window for the sensor.
+- Battery power with deep sleep between readings.
+- A remote "mute" command through a LoRaWAN downlink.
+
+## Acknowledgements
+
+- [RadioLib](https://github.com/jgromes/RadioLib) by Jan Gromeš for the SX1262 and LoRaWAN stack.
+- [PhotoPeriod-LoRaWAN](https://github.com/PKDV68/PhotoPeriod-LoRaWAN) by Pablo (MIT), whose project on the same hardware and course was a helpful reference for the radio setup and the repository layout.
+- Prof. Christoph Budelmann and the SAN lab team at HSRW.
+
+## License
+
+MIT
