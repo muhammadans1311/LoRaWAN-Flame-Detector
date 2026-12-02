@@ -73,6 +73,7 @@ uint32_t windowStart = 0;
 uint16_t windowMin = 4095;
 uint8_t windowFlameSamples = 0;
 uint16_t lastWindowMin = 4095;
+bool haveWindow = false;           // true once the first 250 ms window has been evaluated
 uint16_t reportMin = 4095;
 uint32_t reportSum = 0;
 uint16_t reportCount = 0;
@@ -266,6 +267,7 @@ void loop() {
 
   if (now - windowStart >= kWindowMs) {
     lastWindowMin = windowMin;
+    haveWindow = true;
     if (windowMin < minSinceUplink) minSinceUplink = windowMin;
     if (windowFlameSamples >= kMinFlameSamples) {
       lastFlameAt = now;
@@ -297,7 +299,9 @@ void loop() {
 
   if (radioReady) {
     if (node.isActivated()) {
-      if (node.timeUntilUplink() == 0) sendReading(now, lastWindowMin);
+      // Wait for the first complete window so the first uplink after boot
+      // carries a real reading, not the 4095 start value.
+      if (haveWindow && node.timeUntilUplink() == 0) sendReading(now, lastWindowMin);
     } else {
       retryJoin(now);
     }
