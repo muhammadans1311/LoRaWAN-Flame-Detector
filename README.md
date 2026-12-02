@@ -23,7 +23,7 @@ Designed, built and tested by **Muhammad Ans** for the Sensors and Actuator Netw
 
 ## Highlights
 
-- **End to end on real hardware:** flame → local buzzer within a second → LoRaWAN uplink → TTN → live dashboard. Verified on 30 November 2026: the alarm (18 counts) and the clear (419 counts) both reached TTN and Datacake.
+- **End to end on real hardware:** flame → local buzzer within a second → LoRaWAN uplink → TTN → live dashboard. Verified on 30 November and again on 2 December 2026 with the buzzer sounding: the alarm and the clear reached TTN and Datacake 7 seconds apart.
 - **Firmware in C++** on the ESP32-S3: windowed flame detection with a noise filter, a 5 s alarm hold, an alert queue that respects the EU868 1 % duty cycle, and a LoRaWAN session kept in flash so the node reconnects instantly after a power cycle.
 - **Hardware:** BC547C low-side buzzer driver with boot-safe pull-down, KiCad schematic, measured supply rails and load current (25 mA).
 - **Measured sensor response:** idle 413–427 counts vs. flame 103–135 counts, with the alarm threshold set at 250 in between.
@@ -159,7 +159,7 @@ Tuning values are at the top of the sketch:
 2. Paste [`decoders/ttn_uplink_formatter.js`](decoders/ttn_uplink_formatter.js) under Payload formatters → Uplink → Custom JavaScript.
 3. Power the node. It joins TTN on its own (OTAA) and saves its DevNonce counter and session in flash. Keep the antenna upright, connected to the Wio-SX1262 and near a window.
 
-![TTN live data: alarm uplink with 18 counts, then the clear with 419 counts](docs/images/ttn-live-data.png)
+![TTN live data: alarm uplink with 67 counts and the buzzer on, then the clear with 400 counts](docs/images/ttn-live-data-final.png)
 
 ## Datacake dashboard
 
@@ -168,7 +168,7 @@ Tuning values are at the top of the sketch:
 3. Create an API user that can record measurements, then add a **Datacake** webhook in TTN with that token.
 4. Build the dashboard: a Boolean widget for the flame status ("Alert active" / "Clear"), a value widget for the raw reading and a Boolean widget for the buzzer.
 
-![Datacake dashboard during a flame test](docs/images/dashboard.png)
+![Datacake dashboard during a flame test (left) and after the flame was removed (right)](docs/images/dashboard-alert-clear.png)
 
 ## Design decisions
 
@@ -188,15 +188,25 @@ Tuning values are at the top of the sketch:
 
 ## Results
 
-The full chain from flame to dashboard worked on **30 November 2026**:
+The full chain from flame to dashboard was tested on **30 November** and again with the final firmware on **2 December 2026**.
 
-- **17:33:15**, flame in front of the sensor: TTN received `alert: true, sensor_raw: 18` and the Datacake dashboard switched to **Alert active**.
+**2 December 2026 (final firmware, buzzer enabled):**
+
+- **10:57:22**, lighter in front of the sensor: the buzzer sounded at once and TTN received `alert: true, buzzer_on: true, sensor_raw: 67`.
+- **10:57:29**, flame removed: TTN received `alert: false, buzzer_on: false, sensor_raw: 400`. Alarm and clear reached the dashboard 7 seconds apart.
+- A second run showed **Alert active, 60 counts, buzzer On** on Datacake, then **Clear, 400 counts, buzzer Off**.
+- After a power cycle the node printed `Session restored from flash - no join needed` and sent its first uplink without rejoining.
+- Radio link at SF7: **RSSI −101 dBm, SNR +9.2 dB** on campus and **RSSI −110 dBm, SNR +8 dB** from a residential building. SF7 needs about −7.5 dB, which leaves more than 15 dB of margin in both places.
+
+**30 November 2026:**
+
+- **17:33:15**, flame in front of the sensor: TTN received `alert: true, sensor_raw: 18` and Datacake switched to **Alert active**.
 - **17:33:38**, flame removed: TTN received `alert: false, sensor_raw: 419` and the dashboard returned to **Clear**.
-- Radio link to the public gateway: **RSSI −101 dBm, SNR +8 dB**, measured during the 30 November tests, which used SF9. SF7 needs an SNR of only about −7.5 dB, so the final firmware's SF7 setting has more than 15 dB of margin.
-- Sensor calibration (29 Nov): idle **413–427** counts (mean 418.6), flame **103–135** counts (mean 122.3). That is a clear gap around the 250-count threshold.
-- Local alarm: with a flame held in front of the sensor, the average reading dropped to about 150 counts and the buzzer sounded continuously. It stopped 5 s after the flame was removed.
 
-During the first network test the buzzer was muted in firmware for bench work, which is why that run shows `buzzer_on: false`. The buzzer path was verified separately (25 mA when sounding) and is enabled in the final firmware.
+**Sensor and alarm:**
+
+- Calibration (29 Nov): idle **413–427** counts (mean 418.6), flame **103–135** counts (mean 122.3). That is a clear gap around the 250-count threshold.
+- With a flame held in front of the sensor, the average reading dropped to about 150 counts and the buzzer sounded continuously. It stopped 5 s after the flame was removed. The buzzer draws 25 mA through the BC547C stage.
 
 ## Safety
 
